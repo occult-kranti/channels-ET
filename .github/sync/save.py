@@ -18,6 +18,9 @@ TRIES = int(os.environ.get("SAVE_TRIES", "5"))
 WAIT = float(os.environ.get("SAVE_WAIT", "2"))
 
 
+REMOVE = "--remove-files" in sys.argv
+
+
 def git(*a, ok=False, timeout=900):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no")
     try:
@@ -110,6 +113,11 @@ def save(msg, paths, only_push):
         before = set(git("diff", "--cached", "--name-only", "-z").out.split("\0"))
         git("add", "-A", "--", *(paths or ["."]))
         if git("diff", "--cached", "--quiet", ok=True).returncode:
+            gone = [l for l in git("diff", "--cached", "--no-renames", "--name-status").out.splitlines() if l.startswith("D")]
+            total = len(git("ls-tree", "-r", "--name-only", "HEAD", ok=True).out.splitlines())
+            if len(gone) >= 20 and len(gone) > total / 3 and not REMOVE:
+                git("reset", "-q", ok=True)
+                return stop(1, "NOT SAVED: this would remove %d of the %d files here. If that is really meant, run the same command with --remove-files at the end." % (len(gone), total))
             if not guard("--staged"):
                 now = set(git("diff", "--cached", "--name-only", "-z").out.split("\0"))
                 fresh = [f for f in now - before if f]
@@ -119,7 +127,7 @@ def save(msg, paths, only_push):
                     else:
                         git("rm", "-r", "-q", "--cached", "--", *fresh, ok=True)
                 return stop(1, "NOT SAVED: nothing was committed or pushed. Fix the above, then run this again.")
-            c = git("commit", "-q", "-m", msg, ok=True)
+            c = git("commit", "-q", "-m", msg + ("\n\nMany files were removed on purpose (--remove-files)." if REMOVE else ""), ok=True)
             if c.returncode:
                 return stop(4, "NOT SAVED: the commit failed: " + (c.err or c.out)[-600:])
     if git("rev-parse", "--verify", "-q", "HEAD", ok=True).returncode:
@@ -212,7 +220,7 @@ def hook():
 
 
 def main():
-    a = sys.argv[1:]
+    a = [x for x in sys.argv[1:] if x != "--remove-files"]
     if a == ["--hook"]:
         return hook()
     if a == ["--push"]:

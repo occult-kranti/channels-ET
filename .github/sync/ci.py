@@ -112,6 +112,16 @@ def check():
     bad = [(now[b], why) for b, _, d in guard.cat(code) for why in [parse_error(now[b], d)] if why]
     for p, why in bad:
         print("::error file=%s::This file is broken: %s" % (p, why))
+    lost = 0
+    if len(nots) and ev.get("before", "").strip("0") and not ev.get("forced"):
+        kept = {p for (_, p) in guard.items_tree(after)}
+        was = {p for (_, p) in guard.items_tree(ev["before"])}
+        lost = len(was - kept)
+        said = "--remove-files" in out("git", "log", "--format=%B", "%s..%s" % (ev["before"], after)).stdout
+        if lost < 20 or lost <= len(was) / 3 or said:
+            lost = 0
+        else:
+            print("::error::This push removed %d of the %d files. They are all in the version before it, %s. If it was meant, say --remove-files in the commit message." % (lost, len(was), ev["before"][:8]))
     if found:
         print("Something that must stay private is on GitHub now. Replace that key at its provider first, then take it out of the file.")
     if E.get("GITHUB_OUTPUT"):
@@ -119,7 +129,7 @@ def check():
         on = b.get("run") and E.get("GITHUB_REF_NAME") in b.get("branches", ["main"]) and any(re.search(b.get("when", "."), p) for _, p in items)
         with open(E["GITHUB_OUTPUT"], "a") as f:
             f.write("build=%s\nnode=%s\n" % ("true" if on else "false", b.get("node", "24")))
-    return 1 if found or bad else 0
+    return 1 if found or bad or lost else 0
 
 
 def build():
