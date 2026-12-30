@@ -1,0 +1,48 @@
+# Checks every push for secrets, user data and broken files, and keeps old history if it is ever overwritten.
+name: Safe sync
+on:
+  push:
+    branches: ['**']
+  delete:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    if: github.event_name != 'delete'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github/sync
+      - name: Secrets, user data and broken files
+        id: look
+        run: python3 .github/sync/ci.py check
+      - if: steps.look.outputs.build == 'true'
+        run: git sparse-checkout disable
+      - if: steps.look.outputs.build == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.look.outputs.node }}
+      - name: Build and tests
+        if: steps.look.outputs.build == 'true'
+        run: python3 .github/sync/ci.py build
+
+  keep-history:
+    if: (github.event_name == 'delete' && github.event.ref_type == 'branch') || github.event.forced == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github/sync
+      - run: python3 .github/sync/ci.py keep
+        env:
+          GH_TOKEN: ${{ github.token }}

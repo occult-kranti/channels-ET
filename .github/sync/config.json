@@ -1,0 +1,14 @@
+{
+  "allow": [
+    {
+      "path": "dist/*",
+      "rule": "database file",
+      "reason": "public source material or published data that was already here"
+    },
+    {
+      "path": "research/*",
+      "rule": "database file",
+      "reason": "public source material or published data that was already here"
+    }
+  ]
+}
